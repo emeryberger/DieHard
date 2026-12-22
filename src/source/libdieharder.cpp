@@ -144,6 +144,17 @@ extern "C" {
     getCustomHeap()->free (ptr);
   }
 
+  // Sized and aligned-sized frees (sized/aligned operator delete, C23
+  // free_sized/free_aligned_sized), which Heap-Layers' wrapper routes here.
+  // DieHard finds an object's size itself, so the size is not needed.
+  void xxfree_sized (void * ptr, size_t) {
+    getCustomHeap()->free (ptr);
+  }
+
+  void xxfree_aligned_sized (void * ptr, size_t, size_t) {
+    getCustomHeap()->free (ptr);
+  }
+
   size_t xxmalloc_usable_size (void * ptr) {
     return getCustomHeap()->getSize (ptr);
   }

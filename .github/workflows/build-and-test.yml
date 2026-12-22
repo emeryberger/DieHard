@@ -44,6 +44,9 @@ jobs:
     - name: Run threadtest (scalability)
       run: LD_PRELOAD=./build/libdiehard.so ./build/tests/threadtest 4 10 10000 0 64
 
+    - name: Run C++ operator binding test
+      run: LD_PRELOAD=./build/libdiehard.so ./build/tests/test_cxx_operators
+
   build-macos:
     runs-on: macos-latest
     strategy:

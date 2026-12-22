@@ -37,16 +37,23 @@ global:
     posix_memalign;
     strdup;
     strndup;
-    _Znwm*;
-    _Znam*;
-    _ZdlPv*;
-    _ZdaPv*;
-    _ZdlPvm*;
-    _ZdaPvm*;
 local:
-    *;
+    [!_]*;
+    _[!Z]*;
+    _Z[!nd]*;
+    _Zn[!wa]*;
+    _Zd[!la]*;
   };
 ")
+# The C++ operators are deliberately NOT in the GLIBC_2.2.5 node. Programs
+# reference them at libstdc++'s versions (_Znwm@GLIBCXX_3.4, _ZdlPvm@CXXABI_1.3.9,
+# aligned forms @CXXABI_1.3.11), and ld.so binds a versioned reference only to
+# the same version or to an unversioned definition, so versioning them
+# GLIBC_2.2.5 silently sent every new/delete to libstdc++ (which then called
+# DieHard's malloc: correct, but slower, and it hid the problem). The local:
+# globs hide everything except the _Znw*/_Zna*/_Zdl*/_Zda* families, which
+# stay exported unversioned and so match any version a binary requests.
+# tests/test_cxx_operators.cpp checks the bindings.
 
 # Use C++23 when available for std::unreachable(), [[assume]], etc.
 # Fall back to C++20 for bit operations, [[likely]], etc.
@@ -217,8 +224,10 @@ endif()
 # For Linux, link with the version script declared above.
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_link_options(diehard PRIVATE "LINKER:--version-script=${VERS_SCRIPT}")
+  set_property(TARGET diehard APPEND PROPERTY LINK_DEPENDS ${VERS_SCRIPT})
   if (BUILD_DIEHARDER)
     target_link_options(dieharder PRIVATE "LINKER:--version-script=${VERS_SCRIPT}")
+    set_property(TARGET dieharder APPEND PROPERTY LINK_DEPENDS ${VERS_SCRIPT})
   endif()
 endif()
 
