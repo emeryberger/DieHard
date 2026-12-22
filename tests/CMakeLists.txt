@@ -72,6 +72,20 @@ add_test(NAME threadtest_diehard
          COMMAND ${CMAKE_COMMAND} -E env ${PRELOAD_ENV}
                  $<TARGET_FILE:threadtest> 2 10 1000 0 8)
 
+# Linux: every C++ operator new/delete must bind to DieHard, at whatever
+# symbol version libstdc++ uses. Checks bindings via dladdr, so it must be a PIE.
+if(UNIX AND NOT APPLE)
+    add_executable(test_cxx_operators test_cxx_operators.cpp)
+    target_compile_features(test_cxx_operators PRIVATE cxx_std_17)
+    target_link_libraries(test_cxx_operators PRIVATE dl)
+    set_target_properties(test_cxx_operators PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_link_options(test_cxx_operators PRIVATE -pie)
+    add_test(NAME test_cxx_operators_diehard
+             COMMAND ${CMAKE_COMMAND} -E env ${PRELOAD_ENV}
+                     $<TARGET_FILE:test_cxx_operators>)
+    add_dependencies(test_cxx_operators diehard)
+endif()
+
 # Make tests depend on the library being built
 add_dependencies(test_remote_free diehard)
 add_dependencies(test_doublefree diehard)
