@@ -13,7 +13,10 @@
 
 #undef __GXX_WEAK__ 
 
+#include <assert.h>
+#include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #include <new>
 
 // The heap multiplier.
@@ -36,6 +39,7 @@ enum { Numerator = 8, Denominator = 7 };
 #include "util/atomicbitmap.h"
 #include "globalfreepool.h"
 #include "objectownership.h"
+#include "pagemap.h"
 #include "scalableheap.h"
 
 /*************************  define the DieHard heap ************************/
@@ -107,6 +111,8 @@ TheDieHardHeap;
 
 #endif // DIEHARD_SCALABLE
 
+DieHardPageMap::Entry * DieHardPageMap::root[DieHardPageMap::RootEntries];
+
 class TheCustomHeapType : public TheDieHardHeap {};
 
 inline static TheCustomHeapType * getCustomHeap (void) {
@@ -156,7 +162,15 @@ extern "C" {
   }
 
   size_t xxmalloc_usable_size (void * ptr) {
-    return getCustomHeap()->getSize (ptr);
+    // The object can be in any thread's heap, so go by its address.
+    auto entry = DieHardPageMap::get (ptr);
+    if (entry == 0) {
+      return 0;
+    }
+    if (entry & DieHardPageMap::LargeFlag) {
+      return DieHardPageMap::getLargeSize (ptr);
+    }
+    return reinterpret_cast<RandomMiniHeapBase *>(static_cast<uintptr_t>(entry))->getSize (ptr);
   }
 
   void xxmalloc_lock() {
@@ -175,12 +189,48 @@ extern "C" {
   }
 
   void * xxmemalign(size_t alignment, size_t sz) {
-    // NOTE: this logic works because DieHard only allocates power-of-two objects, naturally aligned.
+    if (alignment > static_cast<size_t>(HL::MmapWrapper::Alignment)) {
+      return TheLargeHeap::memalign(alignment, sz > 0 ? sz : 1);
+    }
+    // NOTE: this logic works because DieHard only allocates power-of-two objects, which are
+    // naturally aligned, up to the alignment of the memory they come from.
     // Changing that behavior will break this code.
     auto ptr = xxmalloc(sz < alignment ? alignment : sz);
-    assert(static_cast<uintptr_t>(ptr) % alignment == 0);
+    assert(reinterpret_cast<uintptr_t>(ptr) % alignment == 0);
     return ptr;
   }
-  
-  
+
+  void * xxrealloc (void * ptr, size_t sz) {
+    if (!ptr) {
+      return xxmalloc (sz);
+    }
+    if (sz == 0) {
+      xxfree (ptr);
+      return nullptr;
+    }
+    auto oldSize = xxmalloc_usable_size (ptr);
+    auto newPtr = xxmalloc (sz);
+    if (!newPtr) {
+      return nullptr;
+    }
+    if (xxmalloc_usable_size (newPtr) == oldSize) {
+      // The new object is no larger, so keep the original.
+      xxfree (newPtr);
+      return ptr;
+    }
+    memcpy (newPtr, ptr, oldSize < sz ? oldSize : sz);
+    xxfree (ptr);
+    return newPtr;
+  }
+
+  void * xxcalloc (size_t count, size_t sz) {
+    if (sz != 0 && count > SIZE_MAX / sz) {
+      return nullptr;
+    }
+    auto ptr = xxmalloc (count * sz);
+    if (ptr) {
+      memset (ptr, 0, count * sz);
+    }
+    return ptr;
+  }
 }

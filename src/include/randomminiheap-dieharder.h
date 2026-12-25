@@ -4,6 +4,7 @@
 #define DH_RANDOMMINIHEAP_DIEHARDER
 
 #include "checkedarray.h"
+#include "pagemap.h"
 #include "staticlog.h"
 
 #include "randomminiheap-core.h"
@@ -103,6 +104,7 @@ private:
       // distributed through the address space. As of Dec 2016,
       // this seems to be the case on Linux. (EDB)
       pagesAddr = MmapWrapper::map (bytesToAllocate);
+      DieHardPageMap::setMiniHeap (pagesAddr, bytesToAllocate, this);
       
       // Add an entry in the heap map that points to the start of this object.
       setPageFromIndex (objectIndex, pagesAddr);
