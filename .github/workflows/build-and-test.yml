@@ -41,6 +41,9 @@ jobs:
     - name: Run invalid-free test
       run: LD_PRELOAD=./build/libdiehard.so ./build/tests/test_invalidfree
 
+    - name: Run aligned allocation test
+      run: LD_PRELOAD=./build/libdiehard.so ./build/tests/test_memalign
+
     - name: Run threadtest (scalability)
       run: LD_PRELOAD=./build/libdiehard.so ./build/tests/threadtest 4 10 10000 0 64
 
@@ -81,6 +84,9 @@ jobs:
     - name: Run invalid-free test
       run: DYLD_INSERT_LIBRARIES=./build/libdiehard.dylib ./build/tests/test_invalidfree
 
+    - name: Run aligned allocation test
+      run: DYLD_INSERT_LIBRARIES=./build/libdiehard.dylib ./build/tests/test_memalign
+
     - name: Run threadtest (scalability)
       run: DYLD_INSERT_LIBRARIES=./build/libdiehard.dylib ./build/tests/threadtest 4 10 10000 0 64
 
@@ -114,6 +120,7 @@ jobs:
         LD_PRELOAD=./build/libdiehard.so ./build/tests/test_remote_free
         LD_PRELOAD=./build/libdiehard.so ./build/tests/test_doublefree
         LD_PRELOAD=./build/libdiehard.so ./build/tests/test_invalidfree
+        LD_PRELOAD=./build/libdiehard.so ./build/tests/test_memalign
         LD_PRELOAD=./build/libdiehard.so ./build/tests/threadtest 2 10 5000 0 32
 
     - name: Run tests with DieHarder
@@ -121,4 +128,5 @@ jobs:
         LD_PRELOAD=./build/libdieharder.so ./build/tests/test_remote_free
         LD_PRELOAD=./build/libdieharder.so ./build/tests/test_doublefree
         LD_PRELOAD=./build/libdieharder.so ./build/tests/test_invalidfree
+        LD_PRELOAD=./build/libdieharder.so ./build/tests/test_memalign
         LD_PRELOAD=./build/libdieharder.so ./build/tests/threadtest 2 10 5000 0 32

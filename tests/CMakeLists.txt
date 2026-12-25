@@ -31,6 +31,11 @@ target_compile_features(test_doublefree PRIVATE cxx_std_14)
 add_executable(test_invalidfree test_invalidfree.cpp)
 target_compile_features(test_invalidfree PRIVATE cxx_std_14)
 
+# Aligned allocation test
+add_executable(test_memalign test_memalign.cpp)
+target_compile_features(test_memalign PRIVATE cxx_std_17)
+target_link_libraries(test_memalign PRIVATE ${CMAKE_DL_LIBS})
+
 # Threadtest benchmark (multi-threaded allocation stress test)
 add_executable(threadtest threadtest.cpp)
 target_compile_features(threadtest PRIVATE cxx_std_14)
@@ -67,6 +72,10 @@ add_test(NAME test_invalidfree_diehard
          COMMAND ${CMAKE_COMMAND} -E env ${PRELOAD_ENV}
                  $<TARGET_FILE:test_invalidfree>)
 
+add_test(NAME test_memalign_diehard
+         COMMAND ${CMAKE_COMMAND} -E env ${PRELOAD_ENV}
+                 $<TARGET_FILE:test_memalign>)
+
 # Threadtest with DieHard (quick sanity check: 2 threads, few iterations)
 add_test(NAME threadtest_diehard
          COMMAND ${CMAKE_COMMAND} -E env ${PRELOAD_ENV}
@@ -90,4 +99,5 @@ endif()
 add_dependencies(test_remote_free diehard)
 add_dependencies(test_doublefree diehard)
 add_dependencies(test_invalidfree diehard)
+add_dependencies(test_memalign diehard)
 add_dependencies(threadtest diehard)

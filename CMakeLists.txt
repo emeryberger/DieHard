@@ -13,48 +13,6 @@ option(BUILD_DIEHARDER     "Enable building the DieHarder library"       FALSE)
 option(BUILD_REPLICATED    "Enable building replicated variant of DieHarder" FALSE)
 option(BUILD_SCALABLE      "Enable scalable multi-threaded design with per-thread heaps" TRUE)
 
-# Write a version map to enable replacing direct libc allocation calls.
-set(VERS_SCRIPT ${CMAKE_CURRENT_BINARY_DIR}/vers.map)
-file(WRITE ${VERS_SCRIPT}
-"GLIBC_2.2.5 {
-global:
-    __libc_malloc;
-    __libc_free;
-    __libc_realloc;
-    __libc_calloc;
-    __libc_memalign;
-    malloc;
-    malloc_usable_size;
-    cfree;
-    free;
-    realloc;
-    calloc;
-    reallocarray;
-    memalign;
-    aligned_alloc;
-    valloc;
-    pvalloc;
-    posix_memalign;
-    strdup;
-    strndup;
-local:
-    [!_]*;
-    _[!Z]*;
-    _Z[!nd]*;
-    _Zn[!wa]*;
-    _Zd[!la]*;
-  };
-")
-# The C++ operators are deliberately NOT in the GLIBC_2.2.5 node. Programs
-# reference them at libstdc++'s versions (_Znwm@GLIBCXX_3.4, _ZdlPvm@CXXABI_1.3.9,
-# aligned forms @CXXABI_1.3.11), and ld.so binds a versioned reference only to
-# the same version or to an unversioned definition, so versioning them
-# GLIBC_2.2.5 silently sent every new/delete to libstdc++ (which then called
-# DieHard's malloc: correct, but slower, and it hid the problem). The local:
-# globs hide everything except the _Znw*/_Zna*/_Zdl*/_Zda* families, which
-# stay exported unversioned and so match any version a binary requests.
-# tests/test_cxx_operators.cpp checks the bindings.
-
 # Use C++23 when available for std::unreachable(), [[assume]], etc.
 # Fall back to C++20 for bit operations, [[likely]], etc.
 option(USE_CXX23 "Use C++23 standard if available" ON)
@@ -107,8 +65,6 @@ FetchContent_Declare(
   Heap-Layers
   GIT_REPOSITORY https://github.com/emeryberger/Heap-Layers.git
   GIT_TAG        master
-  # Patch to fix std::align_val_t -> size_t conversion for C++20/23
-  PATCH_COMMAND sed -i.bak "s/CUSTOM_MEMALIGN(n, al)/CUSTOM_MEMALIGN(n, static_cast<size_t>(al))/g" wrappers/wrapper.cpp
 )
 FetchContent_MakeAvailable(Heap-Layers)
 include_directories(${heap-layers_SOURCE_DIR})
@@ -123,23 +79,25 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(printf)
 include_directories(${printf_SOURCE_DIR})
 
-set(UNIX_SOURCES
-  ${heap-layers_SOURCE_DIR}/wrappers/gnuwrapper.cpp
+# alloc8 replaces the system allocator with DieHard, on every platform. It
+# also provides the Linux version script, so new allocation functions are
+# exported at the versions that programs ask for.
+FetchContent_Declare(
+  alloc8
+  GIT_REPOSITORY https://github.com/emeryberger/alloc8.git
+  GIT_TAG        main
+)
+FetchContent_MakeAvailable(alloc8)
+
+# DieHard does not use alloc8's caller-return-address hint, which costs a
+# thread-local store on every malloc and free.
+add_definitions(-DALLOC8_NO_CALLER_RA)
+
+set(DIEHARD_SOURCES
   src/source/libdieharder.cpp
   ${printf_SOURCE_DIR}/printf.cpp
+  ${ALLOC8_INTERPOSE_SOURCES}
 )
-
-set(MACOS_SOURCES
-  ${heap-layers_SOURCE_DIR}/wrappers/macwrapper.cpp
-  src/source/libdieharder.cpp
-  ${printf_SOURCE_DIR}/printf.cpp
-)
-
-if(APPLE)
-  set(DIEHARD_SOURCES ${MACOS_SOURCES})
-else()
-  set(DIEHARD_SOURCES ${UNIX_SOURCES})
-endif()
 
 set(CMAKE_BUILD_TYPE RelWithDebInfo)
 
@@ -165,7 +123,8 @@ target_compile_definitions(diehard_static
     $<$<BOOL:${BUILD_SCALABLE}>:DIEHARD_SCALABLE=1>
 )
 # Link with pthread/dl on Unix-like systems; on Windows, CMake will adjust automatically
-target_link_libraries(diehard PRIVATE pthread dl)
+target_link_libraries(diehard PRIVATE alloc8::interpose pthread dl)
+target_link_libraries(diehard_static PRIVATE alloc8::headers)
 # Output the final library name as libdiehard.so/.dylib on most platforms
 set_target_properties(diehard PROPERTIES
   OUTPUT_NAME "diehard"
@@ -192,7 +151,8 @@ if(BUILD_DIEHARDER)
       _REENTRANT=1
       $<$<BOOL:${BUILD_SCALABLE}>:DIEHARD_SCALABLE=1>
   )
-  target_link_libraries(dieharder PRIVATE pthread dl)
+  target_link_libraries(dieharder PRIVATE alloc8::interpose pthread dl)
+  target_link_libraries(dieharder_static PRIVATE alloc8::headers)
   set_target_properties(dieharder PROPERTIES
     OUTPUT_NAME "dieharder"
   )
@@ -215,20 +175,10 @@ if(BUILD_REPLICATED AND BUILD_DIEHARDER)
       _REENTRANT=1
       $<$<BOOL:${BUILD_SCALABLE}>:DIEHARD_SCALABLE=1>
   )
-  target_link_libraries(dieharder_r PRIVATE pthread dl)
+  target_link_libraries(dieharder_r PRIVATE alloc8::interpose pthread dl)
   set_target_properties(dieharder_r PROPERTIES
     OUTPUT_NAME "dieharder_r"
   )
-endif()
-
-# For Linux, link with the version script declared above.
-if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  target_link_options(diehard PRIVATE "LINKER:--version-script=${VERS_SCRIPT}")
-  set_property(TARGET diehard APPEND PROPERTY LINK_DEPENDS ${VERS_SCRIPT})
-  if (BUILD_DIEHARDER)
-    target_link_options(dieharder PRIVATE "LINKER:--version-script=${VERS_SCRIPT}")
-    set_property(TARGET dieharder APPEND PROPERTY LINK_DEPENDS ${VERS_SCRIPT})
-  endif()
 endif()
 
 if (BUILD_DIEHARDER)
