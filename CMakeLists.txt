@@ -93,6 +93,10 @@ FetchContent_MakeAvailable(alloc8)
 # thread-local store on every malloc and free.
 add_definitions(-DALLOC8_NO_CALLER_RA)
 
+# On macOS, tell alloc8 how to recognize DieHard's objects, so that it does not
+# have to record each one.
+add_definitions(-DALLOC8_XXOWNS_INLINE_HEADER=\"diehardownsinline.h\")
+
 set(DIEHARD_SOURCES
   src/source/libdieharder.cpp
   ${printf_SOURCE_DIR}/printf.cpp

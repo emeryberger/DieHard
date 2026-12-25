@@ -39,6 +39,7 @@ enum { Numerator = 8, Denominator = 7 };
 #include "util/atomicbitmap.h"
 #include "globalfreepool.h"
 #include "objectownership.h"
+#include "pagemap.h"
 #include "scalableheap.h"
 
 /*************************  define the DieHard heap ************************/
@@ -110,6 +111,8 @@ TheDieHardHeap;
 
 #endif // DIEHARD_SCALABLE
 
+DieHardPageMap::Entry * DieHardPageMap::root[DieHardPageMap::RootEntries];
+
 class TheCustomHeapType : public TheDieHardHeap {};
 
 inline static TheCustomHeapType * getCustomHeap (void) {
@@ -159,7 +162,15 @@ extern "C" {
   }
 
   size_t xxmalloc_usable_size (void * ptr) {
-    return getCustomHeap()->getSize (ptr);
+    // The object can be in any thread's heap, so go by its address.
+    auto entry = DieHardPageMap::get (ptr);
+    if (entry == 0) {
+      return 0;
+    }
+    if (entry & DieHardPageMap::LargeFlag) {
+      return DieHardPageMap::getLargeSize (ptr);
+    }
+    return reinterpret_cast<RandomMiniHeapBase *>(static_cast<uintptr_t>(entry))->getSize (ptr);
   }
 
   void xxmalloc_lock() {

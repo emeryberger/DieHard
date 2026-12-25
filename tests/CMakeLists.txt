@@ -36,6 +36,20 @@ add_executable(test_memalign test_memalign.cpp)
 target_compile_features(test_memalign PRIVATE cxx_std_17)
 target_link_libraries(test_memalign PRIVATE ${CMAKE_DL_LIBS})
 
+# Objects used by threads other than the one that allocated them
+add_executable(test_remote_realloc test_remote_realloc.cpp)
+target_compile_features(test_remote_realloc PRIVATE cxx_std_17)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(test_remote_realloc PRIVATE pthread)
+endif()
+
+# Large objects
+add_executable(test_large test_large.cpp)
+target_compile_features(test_large PRIVATE cxx_std_17)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(test_large PRIVATE pthread)
+endif()
+
 # Threadtest benchmark (multi-threaded allocation stress test)
 add_executable(threadtest threadtest.cpp)
 target_compile_features(threadtest PRIVATE cxx_std_14)
@@ -76,6 +90,14 @@ add_test(NAME test_memalign_diehard
          COMMAND ${CMAKE_COMMAND} -E env ${PRELOAD_ENV}
                  $<TARGET_FILE:test_memalign>)
 
+add_test(NAME test_remote_realloc_diehard
+         COMMAND ${CMAKE_COMMAND} -E env ${PRELOAD_ENV}
+                 $<TARGET_FILE:test_remote_realloc>)
+
+add_test(NAME test_large_diehard
+         COMMAND ${CMAKE_COMMAND} -E env ${PRELOAD_ENV}
+                 $<TARGET_FILE:test_large>)
+
 # Threadtest with DieHard (quick sanity check: 2 threads, few iterations)
 add_test(NAME threadtest_diehard
          COMMAND ${CMAKE_COMMAND} -E env ${PRELOAD_ENV}
@@ -100,4 +122,6 @@ add_dependencies(test_remote_free diehard)
 add_dependencies(test_doublefree diehard)
 add_dependencies(test_invalidfree diehard)
 add_dependencies(test_memalign diehard)
+add_dependencies(test_remote_realloc diehard)
+add_dependencies(test_large diehard)
 add_dependencies(threadtest diehard)

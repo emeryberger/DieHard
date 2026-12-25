@@ -5,6 +5,7 @@
 
 #include "diefast.h"
 #include "madvisewrapper.h"
+#include "pagemap.h"
 #include "staticlog.h"
 
 #include "randomminiheap-core.h"
@@ -62,6 +63,7 @@ protected:
 	Allocator::malloc (NObjects * ObjectSize);
       
       if (_miniHeap) {
+	DieHardPageMap::setMiniHeap (_miniHeap, NObjects * ObjectSize, this);
 	// Inform the OS that these pages will be accessed randomly.
 	MadviseWrapper::random (_miniHeap, NObjects * ObjectSize);
 	// Activate the bitmap.
